@@ -45,11 +45,18 @@ public static class YaesuCat
     public static string Ptt(bool transmit) => transmit ? "TX1;" : "TX0;";
 
     /// <summary>Un raspuns (fara ';') al statiei.</summary>
-    public readonly record struct Answer(long? FrequencyHz, RigMode? Mode, bool? Transmitting);
+    /// <param name="VfoBHz">FB: frecventa VFO-B.</param>
+    /// <param name="Split">ST (split pornit / oprit) sau FT (emisia pe VFO-B / VFO-A).</param>
+    /// <param name="SplitFromSt">Split-ul vine din ST (altfel din FT).</param>
+    public readonly record struct Answer(long? FrequencyHz, RigMode? Mode, bool? Transmitting, long? VfoBHz = null, bool? Split = null, bool SplitFromSt = false);
+
+    /// <summary>Starea VFO-B si a split-ului (FB, FT, ST; o comanda pe care statia n-o are raspunde "?;", ignorat).</summary>
+    public const string ReadVfoB = "FB;FT;ST;";
 
     /// <summary>
-    /// Raspunsurile care ne intereseaza: FA (frecventa VFO-A), MD0x (modul), TXn (0 = receptie,
-    /// 1/2 = emisie). Restul (si "?" - comanda nerecunoscuta) intorc null.
+    /// Raspunsurile care ne intereseaza: FA / FB (frecventa VFO-A / VFO-B), MD0x (modul), TXn (0 = receptie,
+    /// 1/2 = emisie), STn (split: 0 oprit, 1 pornit, 2 pornit +5 kHz), FTn (emisia pe 0 = VFO-A / main, 1 = VFO-B /
+    /// sub: split la FTDX10 / FTX-1). Restul (si "?" - comanda nerecunoscuta) intorc null.
     /// </summary>
     public static Answer? Parse(string answer)
     {
@@ -59,9 +66,14 @@ public static class YaesuCat
         switch (p)
         {
             case "FA":
-                return rest.Length >= 8 && rest.All(char.IsDigit) && long.TryParse(rest, NumberStyles.None, CultureInfo.InvariantCulture, out long hz) && hz > 0
-                    ? new Answer(hz, null, null)
-                    : null;
+            case "FB":
+                if (!(rest.Length >= 8 && rest.All(char.IsDigit) && long.TryParse(rest, NumberStyles.None, CultureInfo.InvariantCulture, out long hz) && hz > 0))
+                    return null;
+                return p == "FA" ? new Answer(hz, null, null) : new Answer(null, null, null, VfoBHz: hz);
+            case "ST":
+                return rest.Length == 1 && rest[0] is >= '0' and <= '2' ? new Answer(null, null, null, Split: rest[0] != '0', SplitFromSt: true) : null;
+            case "FT":
+                return rest.Length == 1 && rest[0] is '0' or '1' ? new Answer(null, null, null, Split: rest[0] == '1') : null;
             case "MD":
                 if (rest.Length != 2 || rest[0] != '0') return null;
                 var m = ModeFromCode(rest[1]);

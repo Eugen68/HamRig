@@ -33,8 +33,14 @@ public enum SerialPin
 /// <param name="Connected">Statia raspunde.</param>
 /// <param name="FrequencyHz">Frecventa VFO-ului activ (0 = necunoscuta).</param>
 /// <param name="StatusText">Explicatia pentru utilizator ("conectat", "statia nu raspunde", ...).</param>
-public sealed record RigState(bool Connected, long FrequencyHz, RigMode Mode, bool Transmitting, string StatusText)
+/// <param name="VfoBHz">Celalalt VFO (de obicei VFO-B, pe care se emite la split; 0 = necunoscut).</param>
+/// <param name="Split">Split pornit: receptia pe <paramref name="FrequencyHz"/>, emisia pe <paramref name="VfoBHz"/>.</param>
+public sealed record RigState(bool Connected, long FrequencyHz, RigMode Mode, bool Transmitting, string StatusText,
+    long VfoBHz = 0, bool Split = false)
 {
+    /// <summary>Frecventa pe care emite statia: VFO-B la split (cand e cunoscut), altfel cea de receptie.</summary>
+    public long TxFrequencyHz => Split && VfoBHz > 0 ? VfoBHz : FrequencyHz;
+
     public static RigState Disconnected(string text = "deconectat") => new(false, 0, RigMode.Unknown, false, text);
 }
 

@@ -89,7 +89,7 @@ public sealed class YaesuCatRig : IRig
         foreach (var l in lines.All) l.Failed += OnFailed;
 
         // ca in Android: auto-informare, apoi starea curenta
-        cat.Write("AI1;FA;MD0;TX;");
+        cat.Write("AI1;FA;MD0;TX;" + YaesuCat.ReadVfoB);
 
         var done = await Task.WhenAny(first.Task, Task.Delay(_settings.ResponseTimeoutMs, cancellationToken)).ConfigureAwait(false);
         if (done != first.Task)
@@ -185,8 +185,8 @@ public sealed class YaesuCatRig : IRig
             silent = (DateTime.UtcNow - _lastAnswer).TotalMilliseconds > SilenceTimeoutMs;
         }
         if (silent) Update(s => s with { Connected = false, StatusText = "statia nu raspunde" });
-        // la fiecare a 5-a interogare si modul (AI1 il anunta oricum, aceasta e doar rezerva)
-        Send(++_pollCount % 5 == 0 ? "FA;MD0;" : "FA;");
+        // la fiecare a 5-a interogare si modul, VFO-B si split-ul (AI1 le anunta oricum, aceasta e doar rezerva)
+        Send(++_pollCount % 5 == 0 ? "FA;MD0;" + YaesuCat.ReadVfoB : "FA;");
     }
 
     private void OnFailed(Exception e)
@@ -229,8 +229,24 @@ public sealed class YaesuCatRig : IRig
                 FrequencyHz = ans.FrequencyHz ?? s.FrequencyHz,
                 Mode = ans.Mode ?? s.Mode,
                 Transmitting = _linePtt || (ans.Transmitting ?? s.Transmitting),
+                VfoBHz = ans.VfoBHz ?? s.VfoBHz,
+                Split = SplitFrom(ans) ?? s.Split,
             });
             first?.TrySetResult(true);
+        }
+    }
+
+    // ST e split-ul insusi; FT (statia care emite) il arata la statiile fara ST. Cand statia raspunde la ST,
+    // FT nu-l mai suprascrie (un FT1 vechi, de pe sub, nu inseamna split la statiile care au si ST).
+    private bool _hasSt;
+
+    private bool? SplitFrom(YaesuCat.Answer ans)
+    {
+        if (ans.Split is not { } split) return null;
+        lock (_lock)
+        {
+            if (ans.SplitFromSt) { _hasSt = true; return split; }
+            return _hasSt ? null : split;
         }
     }
 

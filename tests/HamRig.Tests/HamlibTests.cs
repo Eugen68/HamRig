@@ -21,6 +21,9 @@ internal sealed class FakeRigctld : IDisposable
     public long Frequency { get; set; } = 14_080_000;
     public string Mode { get; set; } = "RTTY";
     public bool Ptt { get; set; }
+    /// <summary>Frecventa de emisie la split (null = split oprit); fara <see cref="SplitSupported"/>: RPRT -11.</summary>
+    public long? SplitTx { get; set; }
+    public bool SplitSupported { get; set; }
     /// <summary>Ca statia Dummy din Hamlib real: get_ptt / get_mode raspund RPRT -11 (indisponibil).</summary>
     public bool PttUnavailable { get; set; }
     public bool ModeUnavailable { get; set; }
@@ -56,6 +59,9 @@ internal sealed class FakeRigctld : IDisposable
                     "m" when ModeUnavailable => "get_mode:\nRPRT -11",
                     "m" => $"get_mode:\nMode: {Mode}\nPassband: 2400\nRPRT 0",
                     "t" when PttUnavailable => "get_ptt:\nRPRT -11",
+                    "s" when !SplitSupported => "get_split_vfo:\nRPRT -11",
+                    "s" => $"get_split_vfo:\nSplit: {(SplitTx != null ? 1 : 0)}\nTX VFO: VFOB\nRPRT 0",
+                    "i" => $"get_split_freq:\nTX Frequency: {SplitTx ?? Frequency}\nRPRT 0",
                     "t" => $"get_ptt:\nPTT: {(Ptt ? 1 : 0)}\nRPRT 0",
                     "F" => Set(() => Frequency = long.Parse(parts[1]), "set_freq: " + parts[1]),
                     "M" when Modes.Contains(parts[1]) => Set(() => Mode = parts[1], $"set_mode: {parts[1]} {parts[2]}"),
@@ -101,6 +107,31 @@ public class HamlibTests
             if (DateTime.UtcNow > limit) throw new TimeoutException();
             await Task.Delay(10);
         }
+    }
+
+    [Fact]
+    public async Task SplitulSiFrecventaDeEmisie()
+    {
+        using var server = new FakeRigctld { SplitSupported = true };
+        using var rig = Settings(server).CreateRig()!;
+        await rig.ConnectAsync();
+        Assert.False(rig.State.Split);
+        server.SplitTx = 14_085_000;
+        await Wait(() => rig.State.Split && rig.State.TxFrequencyHz == 14_085_000);
+        Assert.Equal(14_080_000, rig.State.FrequencyHz);
+        server.SplitTx = null;
+        await Wait(() => !rig.State.Split && rig.State.TxFrequencyHz == 14_080_000);
+    }
+
+    [Fact]
+    public async Task FaraSplitInHamlibNuMaiIntreaba()
+    {
+        using var server = new FakeRigctld();   // get_split_vfo: RPRT -11
+        using var rig = Settings(server).CreateRig()!;
+        await rig.ConnectAsync();
+        await Task.Delay(400);
+        Assert.False(rig.State.Split);
+        lock (server.Commands) Assert.Equal(1, server.Commands.Count(c => c == "+s"));
     }
 
     [Fact]

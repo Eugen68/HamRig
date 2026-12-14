@@ -13,6 +13,11 @@ internal interface IOmniRigApi : IDisposable
     long Frequency { get; }
     int Mode { get; }
     bool Tx { get; }
+    /// <summary>VFO-A si VFO-B (0 = statia nu le raporteaza separat).</summary>
+    long FrequencyA { get; }
+    long FrequencyB { get; }
+    /// <summary>Split pornit.</summary>
+    bool Split { get; }
     void SetFrequency(long hz);
     void SetMode(int mode);
 }
@@ -23,6 +28,7 @@ internal static class OmniRigConst
     public const int StOnline = 4;
     public const int PmFreq = 0x00000002, PmFreqA = 0x00000004;
     public const int PmRx = 0x00200000, PmTx = 0x00400000;
+    public const int PmSplitOn = 0x00008000;
     public const int PmCwU = 0x00800000, PmCwL = 0x01000000, PmSsbU = 0x02000000, PmSsbL = 0x04000000;
     public const int PmDigU = 0x08000000, PmDigL = 0x10000000, PmAm = 0x20000000, PmFm = 0x40000000;
 
@@ -94,6 +100,9 @@ internal sealed class OmniRigComApi : IOmniRigApi
 
     public int Mode => (int)_rig.Mode;
     public bool Tx => (int)_rig.Tx == OmniRigConst.PmTx;
+    public long FrequencyA => (int)_rig.FreqA;
+    public long FrequencyB => (int)_rig.FreqB;
+    public bool Split => (int)_rig.Split == OmniRigConst.PmSplitOn;
 
     public void SetFrequency(long hz)
     {
@@ -272,9 +281,15 @@ public sealed class OmniRigRig : IRig
         {
             int status = api.Status;
             bool online = status == OmniRigConst.StOnline;
-            s = online
-                ? new RigState(true, api.Frequency, OmniRigConst.ToMode(api.Mode), _linePtt || api.Tx, OmniRigConst.StatusName(status))
-                : new RigState(false, 0, RigMode.Unknown, false, OmniRigConst.StatusName(status));
+            if (online)
+            {
+                long rx = api.Frequency, a = api.FrequencyA, b = api.FrequencyB;
+                // celalalt VFO: B, sau A cand se receptioneaza pe B (split invers)
+                long other = b > 0 && b != rx ? b : a > 0 && a != rx ? a : b;
+                s = new RigState(true, rx, OmniRigConst.ToMode(api.Mode), _linePtt || api.Tx, OmniRigConst.StatusName(status),
+                    other, api.Split);
+            }
+            else s = new RigState(false, 0, RigMode.Unknown, false, OmniRigConst.StatusName(status));
         }
         catch (Exception e)
         {

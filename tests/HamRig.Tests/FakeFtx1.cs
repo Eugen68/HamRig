@@ -16,6 +16,13 @@ internal sealed class FakeFtx1 : ISerialLine
     public long Frequency { get; set; } = 14_083_500;
     public char ModeCode { get; set; } = 'C';   // DATA-U
     public bool Tx { get; set; }
+    public long VfoB { get; set; } = 14_085_000;
+    /// <summary>Split (ST) - si emisia pe VFO-B (FT1).</summary>
+    public bool Split { get; set; }
+    /// <summary>Statia stie comanda ST (altfel raspunde "?;", split-ul se vede doar din FT).</summary>
+    public bool HasSt { get; set; } = true;
+    /// <summary>FT1 (emisia pe sub) fara split: la statiile cu ST nu trebuie luat drept split.</summary>
+    public bool FtSub { get; set; }
     public bool AutoInfo { get; private set; }
     public bool Silent { get; set; }
     public bool Disposed { get; private set; }
@@ -44,6 +51,9 @@ internal sealed class FakeFtx1 : ISerialLine
         else if (cmd == "MD0") reply = $"MD0{ModeCode};";
         else if (cmd.StartsWith("MD0")) { ModeCode = cmd[3]; if (AutoInfo) reply = $"MD0{ModeCode};"; }
         else if (cmd == "TX") reply = Tx ? "TX1;" : "TX0;";
+        else if (cmd == "FB") reply = $"FB{VfoB:D9};";
+        else if (cmd == "ST") reply = HasSt ? (Split ? "ST1;" : "ST0;") : "?;";
+        else if (cmd == "FT") reply = Split || FtSub ? "FT1;" : "FT0;";
         else if (cmd is "TX1" or "TX0") { Tx = cmd == "TX1"; if (AutoInfo) reply = Tx ? "TX1;" : "TX0;"; }
         else reply = "?;";
         if (reply != null) Task.Run(() => TextReceived?.Invoke(reply));
