@@ -110,6 +110,9 @@ public class KeyingTests
 
     private sealed class Omni : IOmniRigApi
     {
+        public long FrequencyA { get; set; }
+        public long FrequencyB { get; set; }
+        public bool Split { get; set; }
         public int Status => 4;
         public string StatusText => "On-line";
         public long Frequency => 7_040_000;

@@ -30,6 +30,22 @@ public class YaesuCatTests
     }
 
     [Theory]
+    [InlineData("FB014085000", 14_085_000L, null, false)]
+    [InlineData("ST1", null, true, true)]
+    [InlineData("ST2", null, true, true)]
+    [InlineData("ST0", null, false, true)]
+    [InlineData("FT1", null, true, false)]
+    [InlineData("FT0", null, false, false)]
+    public void RaspunsuriSplit(string answer, long? vfoB, bool? split, bool fromSt)
+    {
+        var a = YaesuCat.Parse(answer)!.Value;
+        Assert.Equal(vfoB, a.VfoBHz);
+        Assert.Equal(split, a.Split);
+        Assert.Equal(fromSt, a.SplitFromSt);
+        Assert.Null(a.FrequencyHz);
+    }
+
+    [Theory]
     [InlineData("?")]
     [InlineData("FA")]
     [InlineData("FA01408X500")]
@@ -41,12 +57,12 @@ public class YaesuCatTests
 
 public class YaesuCatRigTests
 {
-    private static (YaesuCatRig Rig, Dictionary<string, FakeFtx1> Ports) Create(RigSettings s, bool silent = false)
+    private static (YaesuCatRig Rig, Dictionary<string, FakeFtx1> Ports) Create(RigSettings s, bool silent = false, bool hasSt = true)
     {
         var ports = new Dictionary<string, FakeFtx1>();
         var rig = new YaesuCatRig(s, (port, baud) =>
         {
-            var p = new FakeFtx1(port) { Silent = silent };
+            var p = new FakeFtx1(port) { Silent = silent, HasSt = hasSt };
             ports[port] = p;
             return p;
         })
@@ -62,6 +78,41 @@ public class YaesuCatRigTests
             if (DateTime.UtcNow > limit) throw new TimeoutException();
             await Task.Delay(10);
         }
+    }
+
+    [Theory]
+    [InlineData(true)]    // ST (FTDX10, FTX-1)
+    [InlineData(false)]   // fara ST: split-ul din FT
+    public async Task SplitSiVfoB(bool hasSt)
+    {
+        var (rig, ports) = Create(new RigSettings { Kind = RigKind.YaesuCat, CatPort = "COM5" }, hasSt: hasSt);
+        await rig.ConnectAsync();
+        var radio = ports["COM5"];
+        await Wait(() => rig.State.VfoBHz == 14_085_000);
+        Assert.False(rig.State.Split);
+        Assert.Equal(14_083_500, rig.State.TxFrequencyHz);
+
+        radio.Split = true;
+        radio.VfoB = 14_086_000;
+        await Wait(() => rig.State.Split && rig.State.VfoBHz == 14_086_000);   // interogarea de rezerva (la 5 x 100 ms)
+        Assert.Equal(14_086_000, rig.State.TxFrequencyHz);
+        Assert.Equal(14_083_500, rig.State.FrequencyHz);
+
+        radio.Split = false;
+        await Wait(() => !rig.State.Split);
+        rig.Dispose();
+    }
+
+    [Fact]
+    public async Task FtPeSubNuEsteSplitCandStatiaAreSt()
+    {
+        var (rig, ports) = Create(new RigSettings { Kind = RigKind.YaesuCat, CatPort = "COM5" });
+        await rig.ConnectAsync();
+        var radio = ports["COM5"];
+        radio.FtSub = true;   // emisia pe sub, dar split oprit (ST0)
+        await Task.Delay(800);
+        Assert.False(rig.State.Split);
+        rig.Dispose();
     }
 
     [Fact]

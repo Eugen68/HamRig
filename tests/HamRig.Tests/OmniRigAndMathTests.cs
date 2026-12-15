@@ -4,6 +4,9 @@ public class OmniRigTests
 {
     private sealed class FakeOmni : IOmniRigApi
     {
+        public long FrequencyA { get; set; }
+        public long FrequencyB { get; set; }
+        public bool Split { get; set; }
         public int Status { get; set; } = 4;
         public string StatusText => "On-line";
         public long Frequency { get; set; } = 14_080_000;
@@ -50,6 +53,11 @@ public class OmniRigTests
         Assert.False(omni.Tx);
         Assert.Equal(7_040_000, omni.Frequency);
         Assert.All(omni.CallThreads, t => Assert.Equal(omni.CreatedOnThread, t)); // toate apelurile COM pe acelasi fir
+
+        omni.FrequencyA = 7_040_000; omni.FrequencyB = 7_042_000; omni.Split = true;
+        await Wait(() => rig.State.Split && rig.State.TxFrequencyHz == 7_042_000);
+        omni.Split = false;
+        await Wait(() => !rig.State.Split && rig.State.TxFrequencyHz == 7_040_000);
 
         omni.Status = 3;
         await Wait(() => !rig.State.Connected);

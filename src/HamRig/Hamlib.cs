@@ -475,7 +475,9 @@ public sealed class HamlibRig : IRig
 
     // multe statii (si Dummy) nu raporteaza PTT-ul sau modul: Hamlib raspunde RPRT -11 (indisponibil).
     // Atunci nu le mai cerem - doar frecventa e obligatorie.
-    private bool _noMode, _noPtt;
+    private bool _noMode, _noPtt, _noSplit;
+    private int _reads;
+    private bool _split;
 
     private RigState Read(RigctlConnection c)
     {
@@ -493,7 +495,20 @@ public sealed class HamlibRig : IRig
             try { tx = HamlibProtocol.Value(c.Command("t"), "PTT") is { } p && p != "0"; }
             catch (RigException e) when (e.Message.StartsWith("Hamlib a refuzat", StringComparison.Ordinal)) { _noPtt = true; }
         }
-        return new RigState(true, hz, rigMode, _linePtt || tx, "conectat (Hamlib)");
+        // split: "s" la fiecare a 4-a citire (la Icom fiecare comanda e un drum pana la statie), "i" (frecventa de
+        // emisie) la fiecare citire cat timp e pornit
+        long txHz = 0;
+        if (!_noSplit)
+        {
+            try
+            {
+                if (_reads++ % 4 == 0) _split = HamlibProtocol.Value(c.Command("s"), "Split") is { } sp && sp != "0";
+                if (_split && double.TryParse(HamlibProtocol.Value(c.Command("i"), "TX Frequency"), NumberStyles.Float, CultureInfo.InvariantCulture, out double t))
+                    txHz = (long)Math.Round(t);
+            }
+            catch (RigException e) when (e.Message.StartsWith("Hamlib a refuzat", StringComparison.Ordinal)) { _noSplit = true; _split = false; }
+        }
+        return new RigState(true, hz, rigMode, _linePtt || tx, "conectat (Hamlib)", txHz, _split);
     }
 
     private void Run(RigctlConnection connection, System.Collections.Concurrent.BlockingCollection<Action<RigctlConnection>> queue)
