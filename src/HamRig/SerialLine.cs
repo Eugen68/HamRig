@@ -27,9 +27,17 @@ internal sealed class SerialPortLine : ISerialLine
     private readonly SerialPort _port;
     private readonly object _writeLock = new();
 
-    private SerialPortLine(SerialPort port)
+    private volatile bool _closed;
+
+    private SerialPortLine(SerialPort port, bool readThread)
     {
         _port = port;
+        if (readThread)
+        {
+            // un singur fir care citeste: comenzile ajung in ordine si fara intarzierile lui DataReceived
+            new Thread(ReadLoop) { IsBackground = true, Name = "Serial " + port.PortName }.Start();
+            return;
+        }
         _port.DataReceived += (_, _) =>
         {
             try
@@ -50,8 +58,32 @@ internal sealed class SerialPortLine : ISerialLine
 
     public string PortName => _port.PortName;
 
+    private void ReadLoop()
+    {
+        var buf = new byte[1024];
+        while (!_closed)
+        {
+            int n;
+            try
+            {
+                n = _port.BaseStream.Read(buf, 0, buf.Length);
+            }
+            catch (TimeoutException)
+            {
+                continue;
+            }
+            catch (Exception e)
+            {
+                if (!_closed) Failed?.Invoke(e);
+                return;
+            }
+            if (n > 0) TextReceived?.Invoke(Encoding.ASCII.GetString(buf, 0, n));
+        }
+    }
+
     /// <summary>Deschide portul; RTS si DTR pornesc oprite (altfel unele statii intra pe emisie).</summary>
-    public static SerialPortLine Open(string portName, int baud)
+    /// <param name="readThread">Citirea pe un fir propriu (in ordine, fara evenimentul DataReceived).</param>
+    public static SerialPortLine Open(string portName, int baud, bool readThread = false)
     {
         var p = new SerialPort(portName, baud, Parity.None, 8, StopBits.One)
         {
@@ -77,7 +109,7 @@ internal sealed class SerialPortLine : ISerialLine
             p.Dispose();
             throw new RigException($"Nu pot deschide {portName}: {e.Message}", e);
         }
-        return new SerialPortLine(p);
+        return new SerialPortLine(p, readThread);
     }
 
     public void Write(string text)
@@ -109,6 +141,7 @@ internal sealed class SerialPortLine : ISerialLine
 
     public void Dispose()
     {
+        _closed = true;
         try
         {
             if (_port.IsOpen)

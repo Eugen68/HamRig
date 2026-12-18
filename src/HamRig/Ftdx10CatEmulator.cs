@@ -16,7 +16,8 @@ public sealed record CatExchange(DateTime Utc, string Command, string? Reply, bo
 /// Programul nostru ramane singurul care vorbeste cu statia reala (<see cref="IRig"/>, oricare ar fi ea: FTX-1,
 /// FTDX10, IC-7300 prin OmniRig sau Hamlib). Citirile (FA, FB, MD0, IF, TX, ST, FT...) primesc raspuns din starea
 /// cunoscuta, fara sa ajunga la statie; comenzile (frecventa, mod, VFO-B, PTT) trec la statie prin <see cref="IRig"/>.
-/// Comenzile necunoscute primesc "?;", ca de la statia reala. Cu statia deconectata nu raspundem deloc (ca o statie
+/// Citirile necunoscute primesc "?;", ca de la statia reala; setarile necunoscute nu primesc nimic (un raspuns in plus
+/// ar decala toate raspunsurile urmatoare). Cu statia deconectata nu raspundem deloc (ca o statie
 /// oprita). Fiecare schimb apare in <see cref="Exchanged"/> (pentru jurnal).
 /// </summary>
 public sealed class Ftdx10CatEmulator : IDisposable
@@ -35,11 +36,15 @@ public sealed class Ftdx10CatEmulator : IDisposable
     private (long Hz, DateTime Until)? _wantA, _wantB;
     private (RigMode Mode, DateTime Until)? _wantMode;
     private RigState _sent;   // ultima stare anuntata cu AI1
+    // reglaje pe care statia reala le are, dar IRig nu le schimba: tinem minte ce a pus programul, ca sa le citeasca inapoi
+    private int _afGain = 128, _micGain = 50;
+    private bool _vox;
+    private readonly object _io = new();   // un pachet primit = raspunsurile lui, in ordine
 
     /// <summary>Deschide portul (8N1, fara control de flux).</summary>
     /// <exception cref="RigException">Portul nu exista sau e ocupat.</exception>
     public Ftdx10CatEmulator(IRig rig, string portName, int baud = 38400)
-        : this(rig, SerialPortLine.Open(portName, baud), () => DateTime.UtcNow)
+        : this(rig, SerialPortLine.Open(portName, baud, readThread: true), () => DateTime.UtcNow)
     {
     }
 
@@ -86,15 +91,21 @@ public sealed class Ftdx10CatEmulator : IDisposable
                 }
             }
         }
-        var replies = new StringBuilder();
-        foreach (string cmd in commands)
+        lock (_io)
         {
-            if (cmd.Length == 0) continue;
-            var x = Handle(cmd);
-            if (x.Reply != null) replies.Append(x.Reply);
-            Exchanged?.Invoke(x);
+            var replies = new StringBuilder();
+            var done = new List<CatExchange>(commands.Count);
+            foreach (string cmd in commands)
+            {
+                if (cmd.Length == 0) continue;
+                var x = Handle(cmd);
+                if (x.Reply != null) replies.Append(x.Reply);
+                done.Add(x);
+            }
+            // raspunsul pleaca inainte de jurnal: programul nu asteapta dupa disc
+            if (replies.Length > 0) _line.Write(replies.ToString());
+            foreach (var x in done) Exchanged?.Invoke(x);
         }
-        if (replies.Length > 0) _line.Write(replies.ToString());
     }
 
     /// <summary>O comanda (fara ';'): raspunsul si ce s-a facut.</summary>
@@ -158,15 +169,38 @@ public sealed class Ftdx10CatEmulator : IDisposable
                 case "FT" when arg == "":
                     return Ok(now, cmd, s.Split ? "FT1;" : "FT0;");
                 case "ST" when arg is "0" or "1" or "2":
-                case "FT" when arg is "0" or "1":
+                case "FT" when arg is "0" or "1" or "2" or "3":
                     // IRig nu schimba split-ul: comanda e primita (ca la statie), dar nu se aplica
                     return new CatExchange(now, cmd, null, false, "split: neaplicat");
+                case "VS" when arg is "0" or "1":
+                    // FTDX10 are un singur receptor: VFO-A ramane cel activ
+                    return new CatExchange(now, cmd, null, arg == "0", arg == "0" ? null : "VFO-B activ: neaplicat");
+                case "MD" when arg.Length == 2 && arg[0] == '1':
+                    // modul receptorului secundar (FTDX101); FTDX10 nu-l are
+                    return new CatExchange(now, cmd, null, false, "receptor secundar: neaplicat");
+                case "AG" when arg == "0":
+                    lock (_lock) return Ok(now, cmd, "AG0" + _afGain.ToString("D3", CultureInfo.InvariantCulture) + ";");
+                case "AG" when arg.Length == 4 && arg[0] == '0' && Digits(arg[1..], 0, 255) is { } ag:
+                    lock (_lock) _afGain = ag;
+                    return Ok(now, cmd, null, "volum: doar tinut minte");
+                case "MG" when arg == "":
+                    lock (_lock) return Ok(now, cmd, "MG" + _micGain.ToString("D3", CultureInfo.InvariantCulture) + ";");
+                case "MG" when Digits(arg, 0, 100) is { } mg && arg.Length == 3:
+                    lock (_lock) _micGain = mg;
+                    return Ok(now, cmd, null, "microfon: doar tinut minte");
+                case "VX" when arg == "":
+                    lock (_lock) return Ok(now, cmd, _vox ? "VX1;" : "VX0;");
+                case "VX" when arg is "0" or "1":
+                    lock (_lock) _vox = arg == "1";
+                    return Ok(now, cmd, null, "VOX: doar tinut minte");
                 case "IF" when arg == "":
                     return Ok(now, cmd, Info("IF", FreqA(s, now), Mode(s, now)));
                 case "OI" when arg == "":
                     return Ok(now, cmd, Info("OI", FreqB(s, now), Mode(s, now)));
                 default:
-                    return Bad(now, cmd);
+                    // o comanda de setare (cu parametri) nu primeste niciodata raspuns: un "?;" in plus ar fi citit de program
+                    // ca raspuns la urmatoarea lui intrebare si toate raspunsurile ar ramane decalate
+                    return IsQuery(cmd) ? Bad(now, cmd) : new CatExchange(now, cmd, null, false, "setare necunoscuta: ignorata");
             }
         }
         catch (Exception e)
@@ -174,6 +208,15 @@ public sealed class Ftdx10CatEmulator : IDisposable
             return new CatExchange(now, cmd, null, true, "eroare: " + e.Message);
         }
     }
+
+    /// <summary>
+    /// Forma de citire a comenzilor Yaesu: doua litere, sau doua litere si cifra de receptor / canal (AG0, MD0, SH0...).
+    /// Ce e mai lung are parametri, deci e o setare.
+    /// </summary>
+    internal static bool IsQuery(string cmd) => cmd.Length <= 2 || (cmd.Length == 3 && cmd[2] is '0' or '1');
+
+    private static int? Digits(string s, int min, int max) =>
+        s.Length > 0 && s.All(char.IsAsciiDigit) && int.TryParse(s, NumberStyles.None, CultureInfo.InvariantCulture, out int v) && v >= min && v <= max ? v : null;
 
     private static CatExchange Ok(DateTime now, string cmd, string? reply, string? note = null) => new(now, cmd, reply, true, note);
 

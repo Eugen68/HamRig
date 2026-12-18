@@ -53,7 +53,13 @@ FTDX10), emulatorul la celalalt.
 - comenzile trec la statie: `FA`/`FB` (frecventa), `MD0x` (mod), `TX0/1/2` (PTT); dupa o comanda, citirea
   imediata intoarce valoarea ceruta (ca statia reala) pana o confirma statia (1,5 s);
 - `AI1`: emulatorul anunta singur schimbarile (frecventa, VFO-B, mod, emisie);
-- `ST`/`FT` de setare (split) sunt primite dar neaplicate; comenzile necunoscute primesc `?;`;
+- `AG0` (volum), `MG` (microfon), `VX` (VOX): N1MM le citeste la fiecare ciclu; raspundem cu ce a pus programul
+  (implicit 128 / 50 / 0), fara sa ajunga la statie;
+- `ST`/`FT` de setare (split), `VS1`, `MD1x` (receptorul secundar) sunt primite dar neaplicate;
+- **o comanda de setare nu primeste niciodata raspuns**, nici cand e necunoscuta: un `?;` in plus ar fi luat de program
+  drept raspunsul la urmatoarea lui intrebare si toate raspunsurile ar ramane decalate. Doar citirile necunoscute
+  (doua litere, eventual cu `0`/`1`) primesc `?;`;
+- portul se citeste pe un fir propriu: comenzile ajung in ordine, raspunsul pleaca inaintea jurnalului;
 - cu statia deconectata nu raspunde nimic (ca o statie oprita);
 - `Exchanged`: fiecare comanda si raspunsul, pentru jurnal.
 

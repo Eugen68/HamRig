@@ -107,15 +107,45 @@ public class CatEmulatorTests
     }
 
     [Fact]
-    public void NecunoscutPrimesteSemnulIntrebarii()
+    public void CitireaNecunoscutaPrimesteSemnulIntrebarii_SetareaNimic()
     {
         var (_, rig, line, log) = Make();
-        line.Send("ky hello;RM1;");
+        line.Send("ky hello;RM1;SH0;NA01;");
+        // doar citirile (RM1, SH0) primesc "?;"; setarile nu primesc nimic, altfel raspunsurile s-ar decala
         Assert.Equal("?;?;", line.All);
         Assert.Equal("KYHELLO", log[0].Command);
         Assert.All(log, x => Assert.False(x.Known));
+        Assert.Equal("setare necunoscuta: ignorata", log[3].Note);
         Assert.Empty(rig.Calls);
     }
+
+    [Fact]
+    public void CicluN1mm_DinJurnalulReal()
+    {
+        // ce trimite N1MM la FTDX10 (jurnalul Cat_20261218_151118Z): setarile nu primesc raspuns, citirile da, in ordine
+        var (_, rig, line, _) = Make();
+        line.Send("IF;OI;FA;FB;FT;VS;AG0;MG;VX;MD03;MD13;VS0;FT2;FT3;");
+        Assert.Equal("IF000014080000+000000600000;OI000014085000+000000600000;FA014080000;FB014085000;FT0;VS0;AG0128;MG050;VX0;", line.All);
+        Assert.Equal(new[] { "MCwU" }, rig.Calls);
+    }
+
+    [Fact]
+    public void VolumMicrofonVoxTinuteMinte()
+    {
+        var (_, rig, line, _) = Make();
+        line.Send("AG0200;MG075;VX1;AG0;MG;VX;AG0999;AG0;");
+        Assert.Equal("AG0200;MG075;VX1;AG0200;", line.All);
+        Assert.Empty(rig.Calls);
+    }
+
+    [Theory]
+    [InlineData("FA", true)]
+    [InlineData("AG0", true)]
+    [InlineData("RM1", true)]
+    [InlineData("FT2", false)]
+    [InlineData("MD0C", false)]
+    [InlineData("KYHELLO", false)]
+    public void FormaDeCitire(string cmd, bool query) => Assert.Equal(query, Ftdx10CatEmulator.IsQuery(cmd));
 
     [Fact]
     public void ComandaImpartitaInBucati()
