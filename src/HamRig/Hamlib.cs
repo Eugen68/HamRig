@@ -581,6 +581,12 @@ public sealed class HamlibRig : IRig
         if (hz > 0) Post(c => { c.Command(string.Create(CultureInfo.InvariantCulture, $"F {hz}")); Publish(Read(c)); });
     }
 
+    public void SetFrequencyB(long hz)
+    {
+        // set_split_freq: frecventa de emisie la split (VFO-B la cele mai multe statii)
+        if (hz > 0) Post(c => { c.Command(string.Create(CultureInfo.InvariantCulture, $"I {hz}")); Publish(Read(c)); });
+    }
+
     public void SetMode(RigMode mode)
     {
         // latimea 0 = cea implicita a statiei pentru modul ales

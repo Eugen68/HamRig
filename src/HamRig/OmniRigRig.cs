@@ -19,6 +19,7 @@ internal interface IOmniRigApi : IDisposable
     /// <summary>Split pornit.</summary>
     bool Split { get; }
     void SetFrequency(long hz);
+    void SetFrequencyB(long hz);
     void SetMode(int mode);
 }
 
@@ -26,7 +27,7 @@ internal interface IOmniRigApi : IDisposable
 internal static class OmniRigConst
 {
     public const int StOnline = 4;
-    public const int PmFreq = 0x00000002, PmFreqA = 0x00000004;
+    public const int PmFreq = 0x00000002, PmFreqA = 0x00000004, PmFreqB = 0x00000008;
     public const int PmRx = 0x00200000, PmTx = 0x00400000;
     public const int PmSplitOn = 0x00008000;
     public const int PmCwU = 0x00800000, PmCwL = 0x01000000, PmSsbU = 0x02000000, PmSsbL = 0x04000000;
@@ -110,6 +111,11 @@ internal sealed class OmniRigComApi : IOmniRigApi
         if ((writable & OmniRigConst.PmFreq) != 0) _rig.Freq = (int)hz;
         else if ((writable & OmniRigConst.PmFreqA) != 0) _rig.FreqA = (int)hz;
         else _rig.SetSimplexMode((int)hz);
+    }
+
+    public void SetFrequencyB(long hz)
+    {
+        if (((int)_rig.WriteableParams & OmniRigConst.PmFreqB) != 0) _rig.FreqB = (int)hz;
     }
 
     public void SetMode(int mode) => _rig.Mode = mode;
@@ -336,6 +342,11 @@ public sealed class OmniRigRig : IRig
     public void SetFrequency(long hz)
     {
         if (hz > 0) Post(api => { api.SetFrequency(hz); Read(api); });
+    }
+
+    public void SetFrequencyB(long hz)
+    {
+        if (hz > 0) Post(api => { api.SetFrequencyB(hz); Read(api); });
     }
 
     public void SetMode(RigMode mode)

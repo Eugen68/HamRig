@@ -150,6 +150,8 @@ public sealed class YaesuCatRig : IRig
 
     public void SetFrequency(long hz) => Send(YaesuCat.SetFrequency(hz) + "FA;");
 
+    public void SetFrequencyB(long hz) => Send(YaesuCat.SetFrequencyB(hz) + YaesuCat.ReadVfoB);
+
     public void SetMode(RigMode mode) => Send(YaesuCat.SetMode(mode) + "MD0;");
 
     public void SetPtt(bool transmit)

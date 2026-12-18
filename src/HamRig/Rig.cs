@@ -76,6 +76,12 @@ public interface IRig : IDisposable
     /// <summary>Frecventa VFO-ului activ (Hz).</summary>
     void SetFrequency(long hz);
 
+    /// <summary>
+    /// Frecventa VFO-B (Hz), pe care se emite la split; split-ul nu se schimba. Yaesu: FB; OmniRig: FreqB (daca
+    /// statia il permite); Hamlib: frecventa de emisie la split (I).
+    /// </summary>
+    void SetFrequencyB(long hz);
+
     void SetMode(RigMode mode);
 
     /// <summary>

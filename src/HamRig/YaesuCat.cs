@@ -38,6 +38,9 @@ public static class YaesuCat
         return "FA" + hz.ToString("D9", CultureInfo.InvariantCulture) + ";";
     }
 
+    /// <summary>"FB014085300;" (VFO-B, 9 cifre).</summary>
+    public static string SetFrequencyB(long hz) => "FB" + SetFrequency(hz)[2..];
+
     /// <summary>"MD0C;" (DATA-U).</summary>
     public static string SetMode(RigMode mode) =>
         ModeCode(mode) is { } c ? "MD0" + c + ";" : throw new ArgumentException($"Modul {mode} nu exista pe statie.", nameof(mode));
