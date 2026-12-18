@@ -41,6 +41,22 @@ probleme de licenta (Hamlib e GPL/LGPL, HamRig e MIT).
   38400 baud, `AI1;`, `FA` pe 9 cifre, codurile de mod `MD0x` ale FTX-1, PTT si FSK pe RTS/DTR pe
   al doilea port USB al statiei (portul se deschide o singura data)
 
+### Emulatorul FTDX10 (`Ftdx10CatEmulator`)
+
+Pentru programele care vor portul COM al statiei (N1MM Logger+): aplicatia ramane singura care vorbeste cu
+statia reala (orice `IRig`: direct, OmniRig, Hamlib) si arata pe un port COM un **FTDX10** "fals". Cu o
+pereche de porturi virtuale (de ex. com0com, COM20 <-> COM21), programul se leaga la un capat (setat ca
+FTDX10), emulatorul la celalalt.
+
+- citirile primesc raspuns din starea cunoscuta, fara sa ajunga la statie: `ID` (0761), `FA`, `FB`, `MD0`,
+  `IF`, `OI`, `TX`, `ST`, `FT`, `PS`, `VS`, `AI`;
+- comenzile trec la statie: `FA`/`FB` (frecventa), `MD0x` (mod), `TX0/1/2` (PTT); dupa o comanda, citirea
+  imediata intoarce valoarea ceruta (ca statia reala) pana o confirma statia (1,5 s);
+- `AI1`: emulatorul anunta singur schimbarile (frecventa, VFO-B, mod, emisie);
+- `ST`/`FT` de setare (split) sunt primite dar neaplicate; comenzile necunoscute primesc `?;`;
+- cu statia deconectata nu raspunde nimic (ca o statie oprita);
+- `Exchanged`: fiecare comanda si raspunsul, pentru jurnal.
+
 ## Statii verificate
 
 | Statie | Direct (CAT Yaesu) | OmniRig | PTT | Manipulare (FSK) |
