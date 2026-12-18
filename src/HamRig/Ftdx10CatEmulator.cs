@@ -35,6 +35,7 @@ public sealed class Ftdx10CatEmulator : IDisposable
     // ce a cerut programul si statia inca n-a confirmat: raspundem cu valoarea ceruta, ca statia reala
     private (long Hz, DateTime Until)? _wantA, _wantB;
     private (RigMode Mode, DateTime Until)? _wantMode;
+    private RigMode? _asked;   // ultimul mod cerut de program (pastrat cat timp statia e in modul echivalent)
     private RigState _sent;   // ultima stare anuntata cu AI1
     // reglaje pe care statia reala le are, dar IRig nu le schimba: tinem minte ce a pus programul, ca sa le citeasca inapoi
     private int _afGain = 128, _micGain = 50;
@@ -155,7 +156,11 @@ public sealed class Ftdx10CatEmulator : IDisposable
                 {
                     var mode = YaesuCat.ModeFromCode(arg[1]);
                     if (mode == RigMode.Unknown) return Bad(now, cmd);
-                    lock (_lock) _wantMode = (mode, now.AddMilliseconds(HoldMs));
+                    lock (_lock)
+                    {
+                        _wantMode = (mode, now.AddMilliseconds(HoldMs));
+                        _asked = mode;
+                    }
                     _rig.SetMode(mode);
                     return Ok(now, cmd, null);
                 }
@@ -251,12 +256,20 @@ public sealed class Ftdx10CatEmulator : IDisposable
         }
     }
 
+    /// <summary>Acelasi mod pentru statie, scris altfel (RTTY si DATA pe aceeasi banda laterala, la OmniRig).</summary>
+    internal static bool Same(RigMode a, RigMode b) => a == b
+        || (a, b) is (RigMode.RttyL, RigMode.DataL) or (RigMode.DataL, RigMode.RttyL) or (RigMode.RttyU, RigMode.DataU) or (RigMode.DataU, RigMode.RttyU);
+
     private RigMode Mode(RigState s, DateTime now)
     {
         lock (_lock)
         {
             if (_wantMode is { } w && now < w.Until && s.Mode != w.Mode) return w.Mode;
             _wantMode = null;
+            // OmniRig nu deosebeste RTTY de DATA: dupa "RTTY-L" cerut de program statia apare ca DATA-L. Cat timp statia
+            // ramane in modul echivalent, programul vede ce a cerut (altfel ar crede ca s-a schimbat modul)
+            if (_asked is { } a && Same(a, s.Mode)) return a;
+            _asked = null;
             return s.Mode;
         }
     }

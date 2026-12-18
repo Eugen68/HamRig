@@ -138,6 +138,25 @@ public class CatEmulatorTests
         Assert.Empty(rig.Calls);
     }
 
+    [Fact]
+    public void RttyCerutRamaneRttyCandOmniRigRaspundeData()
+    {
+        // jurnalul Cat_20261218_153839Z: N1MM cere MD06 (RTTY-L), OmniRig raporteaza DATA-L
+        var (_, rig, line, _) = Make();
+        rig.S = rig.S with { Mode = RigMode.Usb };
+        line.Send("MD06;");
+        rig.S = rig.S with { Mode = RigMode.DataL };
+        _t = _t.AddSeconds(5);
+        line.Send("MD0;IF;");
+        Assert.Equal("MD06;IF000014080000+000000600000;", line.All);
+        // modul schimbat de la statie (USB): programul il vede
+        rig.S = rig.S with { Mode = RigMode.Usb };
+        line.Send("MD0;");
+        rig.S = rig.S with { Mode = RigMode.DataL };
+        line.Send("MD0;");
+        Assert.EndsWith("MD02;MD08;", line.All);
+    }
+
     [Theory]
     [InlineData("FA", true)]
     [InlineData("AG0", true)]
