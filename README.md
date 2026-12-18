@@ -9,7 +9,7 @@ moduri de conectare:
 | Statii | Yaesu-urile noi (FTDX10 verificat; FTX-1, FTDX101, FT-710, FT-991A, FT-891) | orice statie stiuta de OmniRig | orice statie stiuta de Hamlib (~280 de modele: Icom, Kenwood, Elecraft, Yaesu, Ten-Tec...) |
 | Folosire simultana cu alte programe | nu (portul COM e al unui singur program) | da (OmniRig detine portul) | da, prin acelasi `rigctld` (de ex. si WSJT-X) |
 | Actualizare | instantanee (AI1: statia anunta singura) | citire periodica (250 ms) | citire periodica (250 ms) |
-| Comenzi | frecventa, mod (toate modurile FTX-1), PTT (CAT sau RTS/DTR), manipulare RTS/DTR | frecventa, mod (fara RTTY separat), PTT si manipulare doar RTS/DTR pe portul de manipulare (OmniRig nu face PTT) | frecventa, mod (inclusiv RTTY / RTTYR), PTT (prin Hamlib sau RTS/DTR), manipulare RTS/DTR pe portul de manipulare |
+| Comenzi | frecventa, mod (toate modurile FTX-1), PTT (CAT sau RTS/DTR), manipulare RTS/DTR | frecventa, mod (fara RTTY separat: DIG e RTTY sau DATA dupa `OmniRigDigitalIsRtty`, implicit RTTY), PTT si manipulare doar RTS/DTR pe portul de manipulare (OmniRig nu face PTT) | frecventa, mod (inclusiv RTTY / RTTYR), PTT (prin Hamlib sau RTS/DTR), manipulare RTS/DTR pe portul de manipulare |
 | Cerinte | nimic in plus | OmniRig instalat si configurat (Windows) | Hamlib instalat (`rigctld`), Windows sau Linux |
 
 - tinta: `net8.0`; OmniRig doar pe Windows

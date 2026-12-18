@@ -35,7 +35,7 @@ public class OmniRigTests
     public async Task CitireComenziPeFirulOmniRig()
     {
         FakeOmni? omni = null;
-        var rig = new OmniRigRig(new RigSettings { Kind = RigKind.OmniRig, OmniRigNumber = 2, OmniRigPollMs = 50 },
+        var rig = new OmniRigRig(new RigSettings { Kind = RigKind.OmniRig, OmniRigNumber = 2, OmniRigPollMs = 50, OmniRigDigitalIsRtty = false },
             n => { Assert.Equal(2, n); return omni = new FakeOmni(); });
         await rig.ConnectAsync();
         Assert.True(rig.State.Connected);
@@ -69,6 +69,24 @@ public class OmniRigTests
         Assert.Contains("nu raspunde", rig.State.StatusText);
         rig.Dispose();
         Assert.True(omni.Disposed);
+    }
+
+    [Fact]
+    public async Task DigEsteRttyImplicit()
+    {
+        // FTDX10 pe RTTY-L prin OmniRig: DIG-L; fara setare iesea DATA-L si Mark-ul era decalat cu ~2 kHz
+        Assert.True(new RigSettings().OmniRigDigitalIsRtty);
+        FakeOmni? omni = null;
+        var rig = new OmniRigRig(new RigSettings { Kind = RigKind.OmniRig, OmniRigPollMs = 50 }, _ => omni = new FakeOmni { Mode = 0x10000000 });
+        await rig.ConnectAsync();
+        Assert.Equal(RigMode.RttyL, rig.State.Mode);
+        omni!.Mode = 0x08000000;
+        await Wait(() => rig.State.Mode == RigMode.RttyU);
+        omni.Mode = 0x04000000;                               // LSB ramane LSB
+        await Wait(() => rig.State.Mode == RigMode.Lsb);
+        rig.SetMode(RigMode.RttyL);
+        await Wait(() => omni.Mode == 0x10000000 && rig.State.Mode == RigMode.RttyL);
+        rig.Dispose();
     }
 
     [Fact]

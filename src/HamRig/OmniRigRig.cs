@@ -33,8 +33,11 @@ internal static class OmniRigConst
     public const int PmCwU = 0x00800000, PmCwL = 0x01000000, PmSsbU = 0x02000000, PmSsbL = 0x04000000;
     public const int PmDigU = 0x08000000, PmDigL = 0x10000000, PmAm = 0x20000000, PmFm = 0x40000000;
 
-    public static RigMode ToMode(int pm) => pm switch
+    /// <param name="digitalIsRtty">DIG-L / DIG-U inseamna RTTY-L / RTTY-U (altfel DATA-L / DATA-U).</param>
+    public static RigMode ToMode(int pm, bool digitalIsRtty = false) => pm switch
     {
+        PmDigU when digitalIsRtty => RigMode.RttyU,
+        PmDigL when digitalIsRtty => RigMode.RttyL,
         PmCwU => RigMode.CwU,
         PmCwL => RigMode.CwL,
         PmSsbU => RigMode.Usb,
@@ -292,7 +295,7 @@ public sealed class OmniRigRig : IRig
                 long rx = api.Frequency, a = api.FrequencyA, b = api.FrequencyB;
                 // celalalt VFO: B, sau A cand se receptioneaza pe B (split invers)
                 long other = b > 0 && b != rx ? b : a > 0 && a != rx ? a : b;
-                s = new RigState(true, rx, OmniRigConst.ToMode(api.Mode), _linePtt || api.Tx, OmniRigConst.StatusName(status),
+                s = new RigState(true, rx, OmniRigConst.ToMode(api.Mode, _settings.OmniRigDigitalIsRtty), _linePtt || api.Tx, OmniRigConst.StatusName(status),
                     other, api.Split);
             }
             else s = new RigState(false, 0, RigMode.Unknown, false, OmniRigConst.StatusName(status));
