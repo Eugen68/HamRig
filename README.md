@@ -9,7 +9,7 @@ moduri de conectare:
 | Statii | Yaesu-urile noi (FTDX10 verificat; FTX-1, FTDX101, FT-710, FT-991A, FT-891) | orice statie stiuta de OmniRig | orice statie stiuta de Hamlib (~280 de modele: Icom, Kenwood, Elecraft, Yaesu, Ten-Tec...) |
 | Folosire simultana cu alte programe | nu (portul COM e al unui singur program) | da (OmniRig detine portul) | da, prin acelasi `rigctld` (de ex. si WSJT-X) |
 | Actualizare | instantanee (AI1: statia anunta singura) | citire periodica (250 ms) | citire periodica (250 ms) |
-| Comenzi | frecventa, mod (toate modurile FTX-1), PTT (CAT sau RTS/DTR), manipulare RTS/DTR | frecventa, mod (fara RTTY separat), PTT si manipulare doar RTS/DTR pe portul de manipulare (OmniRig nu face PTT) | frecventa, mod (inclusiv RTTY / RTTYR), PTT (prin Hamlib sau RTS/DTR), manipulare RTS/DTR pe portul de manipulare |
+| Comenzi | frecventa, mod (toate modurile FTX-1), PTT (CAT sau RTS/DTR), manipulare RTS/DTR | frecventa, mod (fara RTTY separat: DIG e RTTY sau DATA dupa `OmniRigDigitalIsRtty`, implicit RTTY), PTT si manipulare doar RTS/DTR pe portul de manipulare (OmniRig nu face PTT) | frecventa, mod (inclusiv RTTY / RTTYR), PTT (prin Hamlib sau RTS/DTR), manipulare RTS/DTR pe portul de manipulare |
 | Cerinte | nimic in plus | OmniRig instalat si configurat (Windows) | Hamlib instalat (`rigctld`), Windows sau Linux |
 
 - tinta: `net8.0`; OmniRig doar pe Windows
@@ -40,6 +40,28 @@ probleme de licenta (Hamlib e GPL/LGPL, HamRig e MIT).
 - conectarea directa e portata din aplicatia Android Yaesu-FTX1-CAT-Control (`RadioManager`):
   38400 baud, `AI1;`, `FA` pe 9 cifre, codurile de mod `MD0x` ale FTX-1, PTT si FSK pe RTS/DTR pe
   al doilea port USB al statiei (portul se deschide o singura data)
+
+### Emulatorul FTDX10 (`Ftdx10CatEmulator`)
+
+Pentru programele care vor portul COM al statiei (N1MM Logger+): aplicatia ramane singura care vorbeste cu
+statia reala (orice `IRig`: direct, OmniRig, Hamlib) si arata pe un port COM un **FTDX10** "fals". Cu o
+pereche de porturi virtuale (de ex. com0com, COM20 <-> COM21), programul se leaga la un capat (setat ca
+FTDX10), emulatorul la celalalt.
+
+- citirile primesc raspuns din starea cunoscuta, fara sa ajunga la statie: `ID` (0761), `FA`, `FB`, `MD0`,
+  `IF`, `OI`, `TX`, `ST`, `FT`, `PS`, `VS`, `AI`;
+- comenzile trec la statie: `FA`/`FB` (frecventa), `MD0x` (mod), `TX0/1/2` (PTT); dupa o comanda, citirea
+  imediata intoarce valoarea ceruta (ca statia reala) pana o confirma statia (1,5 s);
+- `AI1`: emulatorul anunta singur schimbarile (frecventa, VFO-B, mod, emisie);
+- `AG0` (volum), `MG` (microfon), `VX` (VOX): N1MM le citeste la fiecare ciclu; raspundem cu ce a pus programul
+  (implicit 128 / 50 / 0), fara sa ajunga la statie;
+- `ST`/`FT` de setare (split), `VS1`, `MD1x` (receptorul secundar) sunt primite dar neaplicate;
+- **o comanda de setare nu primeste niciodata raspuns**, nici cand e necunoscuta: un `?;` in plus ar fi luat de program
+  drept raspunsul la urmatoarea lui intrebare si toate raspunsurile ar ramane decalate. Doar citirile necunoscute
+  (doua litere, eventual cu `0`/`1`) primesc `?;`;
+- portul se citeste pe un fir propriu: comenzile ajung in ordine, raspunsul pleaca inaintea jurnalului;
+- cu statia deconectata nu raspunde nimic (ca o statie oprita);
+- `Exchanged`: fiecare comanda si raspunsul, pentru jurnal.
 
 ## Statii verificate
 

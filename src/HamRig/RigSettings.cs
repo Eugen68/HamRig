@@ -138,6 +138,13 @@ public sealed class RigSettings
     /// <summary>Hamlib: citirea starii la atatea ms.</summary>
     public int HamlibPollMs { get; set; } = 250;
 
+    /// <summary>
+    /// OmniRig nu deosebeste RTTY de DATA: amandoua apar ca DIG-L / DIG-U. True (implicit) = DIG e RTTY (FSK): la
+    /// Yaesu afisajul e chiar Mark-ul si emisia e FSK pe RTS/DTR. False = DIG e DATA (AFSK): afisajul e purtatoarea,
+    /// emisia e audio. Trebuie sa fie modul pus pe statie, altfel frecventa Mark-ului iese decalata cu ~2 kHz.
+    /// </summary>
+    public bool OmniRigDigitalIsRtty { get; set; } = true;
+
     /// <summary>OmniRig: citirea starii la atatea ms.</summary>
     public int OmniRigPollMs { get; set; } = 250;
 
