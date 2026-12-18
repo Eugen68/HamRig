@@ -15,6 +15,7 @@ public class OmniRigTests
         public int CreatedOnThread { get; } = Environment.CurrentManagedThreadId;
         public List<int> CallThreads { get; } = new();
         public void SetFrequency(long hz) { CallThreads.Add(Environment.CurrentManagedThreadId); Frequency = hz; }
+        public void SetFrequencyB(long hz) { CallThreads.Add(Environment.CurrentManagedThreadId); FrequencyB = hz; }
         public void SetMode(int mode) { CallThreads.Add(Environment.CurrentManagedThreadId); Mode = mode; }
         public bool Disposed { get; private set; }
         public void Dispose() => Disposed = true;
@@ -53,6 +54,10 @@ public class OmniRigTests
         Assert.False(omni.Tx);
         Assert.Equal(7_040_000, omni.Frequency);
         Assert.All(omni.CallThreads, t => Assert.Equal(omni.CreatedOnThread, t)); // toate apelurile COM pe acelasi fir
+
+        rig.SetFrequencyB(7_041_500);
+        await Wait(() => omni.FrequencyB == 7_041_500);
+        Assert.Equal(7_040_000, omni.Frequency);
 
         omni.FrequencyA = 7_040_000; omni.FrequencyB = 7_042_000; omni.Split = true;
         await Wait(() => rig.State.Split && rig.State.TxFrequencyHz == 7_042_000);

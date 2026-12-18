@@ -7,6 +7,7 @@ public class YaesuCatTests
     {
         Assert.Equal("FA014074000;", YaesuCat.SetFrequency(14_074_000));
         Assert.Equal("FA432100000;", YaesuCat.SetFrequency(432_100_000));
+        Assert.Equal("FB014085300;", YaesuCat.SetFrequencyB(14_085_300));
         Assert.Equal("MD0C;", YaesuCat.SetMode(RigMode.DataU));
         Assert.Equal("MD06;", YaesuCat.SetMode(RigMode.RttyL));
         Assert.Equal("TX1;", YaesuCat.Ptt(true));
@@ -97,6 +98,11 @@ public class YaesuCatRigTests
         await Wait(() => rig.State.Split && rig.State.VfoBHz == 14_086_000);   // interogarea de rezerva (la 5 x 100 ms)
         Assert.Equal(14_086_000, rig.State.TxFrequencyHz);
         Assert.Equal(14_083_500, rig.State.FrequencyHz);
+
+        rig.SetFrequencyB(14_087_250);                                          // Pile Up: VFO-B unde asculta DX-ul
+        await Wait(() => rig.State.VfoBHz == 14_087_250);
+        Assert.Equal(14_087_250, radio.VfoB);
+        Assert.Equal(14_083_500, radio.Frequency);                              // receptia ramane pe VFO-A
 
         radio.Split = false;
         await Wait(() => !rig.State.Split);

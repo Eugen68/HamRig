@@ -64,6 +64,7 @@ internal sealed class FakeRigctld : IDisposable
                     "i" => $"get_split_freq:\nTX Frequency: {SplitTx ?? Frequency}\nRPRT 0",
                     "t" => $"get_ptt:\nPTT: {(Ptt ? 1 : 0)}\nRPRT 0",
                     "F" => Set(() => Frequency = long.Parse(parts[1]), "set_freq: " + parts[1]),
+                    "I" => Set(() => SplitTx = long.Parse(parts[1]), "set_split_freq: " + parts[1]),
                     "M" when Modes.Contains(parts[1]) => Set(() => Mode = parts[1], $"set_mode: {parts[1]} {parts[2]}"),
                     "M" => "set_mode: " + parts[1] + "\nRPRT -1",
                     "T" => Set(() => Ptt = parts[1] == "1", "set_ptt: " + parts[1]),
@@ -119,6 +120,9 @@ public class HamlibTests
         server.SplitTx = 14_085_000;
         await Wait(() => rig.State.Split && rig.State.TxFrequencyHz == 14_085_000);
         Assert.Equal(14_080_000, rig.State.FrequencyHz);
+        rig.SetFrequencyB(14_086_300);                         // Pile Up: emisia unde asculta DX-ul
+        await Wait(() => rig.State.TxFrequencyHz == 14_086_300);
+        Assert.True(server.Received("+I 14086300"));
         server.SplitTx = null;
         await Wait(() => !rig.State.Split && rig.State.TxFrequencyHz == 14_080_000);
     }

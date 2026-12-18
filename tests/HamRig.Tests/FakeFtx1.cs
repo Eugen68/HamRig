@@ -52,6 +52,7 @@ internal sealed class FakeFtx1 : ISerialLine
         else if (cmd.StartsWith("MD0")) { ModeCode = cmd[3]; if (AutoInfo) reply = $"MD0{ModeCode};"; }
         else if (cmd == "TX") reply = Tx ? "TX1;" : "TX0;";
         else if (cmd == "FB") reply = $"FB{VfoB:D9};";
+        else if (cmd.StartsWith("FB")) VfoB = long.Parse(cmd[2..]);
         else if (cmd == "ST") reply = HasSt ? (Split ? "ST1;" : "ST0;") : "?;";
         else if (cmd == "FT") reply = Split || FtSub ? "FT1;" : "FT0;";
         else if (cmd is "TX1" or "TX0") { Tx = cmd == "TX1"; if (AutoInfo) reply = Tx ? "TX1;" : "TX0;"; }

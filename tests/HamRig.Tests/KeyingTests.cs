@@ -119,6 +119,7 @@ public class KeyingTests
         public int Mode => 0x04000000;
         public bool Tx => false;
         public void SetFrequency(long hz) { }
+        public void SetFrequencyB(long hz) { }
         public void SetMode(int mode) { }
         public void Dispose() { }
     }
