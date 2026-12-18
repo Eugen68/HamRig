@@ -95,6 +95,8 @@ public class CatEmulatorTests
     public void PttSiSplit()
     {
         var (_, rig, line, log) = Make();
+        line.Send("FT2;ST0;FT0;");   // fara split, ca statia: nimic de facut
+        Assert.All(log, x => Assert.True(x.Known));
         line.Send("TX1;TX0;ST1;");
         Assert.Equal(new[] { "PTrue", "PFalse" }, rig.Calls);
         Assert.Equal("", line.All);

@@ -175,8 +175,13 @@ public sealed class Ftdx10CatEmulator : IDisposable
                     return Ok(now, cmd, s.Split ? "FT1;" : "FT0;");
                 case "ST" when arg is "0" or "1" or "2":
                 case "FT" when arg is "0" or "1" or "2" or "3":
+                {
+                    // ST0 / FT0 / FT2 = emisia pe VFO-A (fara split); cand statia e deja asa, nu e nimic de facut
+                    bool wantSplit = p == "ST" ? arg != "0" : arg is "1" or "3";
+                    if (wantSplit == s.Split) return Ok(now, cmd, null);
                     // IRig nu schimba split-ul: comanda e primita (ca la statie), dar nu se aplica
                     return new CatExchange(now, cmd, null, false, "split: neaplicat");
+                }
                 case "VS" when arg is "0" or "1":
                     // FTDX10 are un singur receptor: VFO-A ramane cel activ
                     return new CatExchange(now, cmd, null, arg == "0", arg == "0" ? null : "VFO-B activ: neaplicat");
