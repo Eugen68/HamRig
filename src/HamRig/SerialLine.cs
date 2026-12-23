@@ -40,15 +40,17 @@ internal sealed class SerialPortLine : ISerialLine
         }
         _port.DataReceived += (_, _) =>
         {
+            string s;
             try
             {
-                string s = _port.ReadExisting();
-                if (s.Length > 0) TextReceived?.Invoke(s);
+                s = _port.ReadExisting();
             }
             catch (Exception e)
             {
                 Failed?.Invoke(e);
+                return;
             }
+            if (s.Length > 0) Deliver(s);
         };
         _port.ErrorReceived += (_, e) => { if (e.EventType == SerialError.Frame) return; };
     }
@@ -77,7 +79,23 @@ internal sealed class SerialPortLine : ISerialLine
                 if (!_closed) Failed?.Invoke(e);
                 return;
             }
-            if (n > 0) TextReceived?.Invoke(Encoding.ASCII.GetString(buf, 0, n));
+            if (n > 0) Deliver(Encoding.ASCII.GetString(buf, 0, n));
+        }
+    }
+
+    /// <summary>
+    /// Textul primit catre cine asculta. O eroare acolo (un jurnal pe un disc plin) nu e a portului: nu opreste
+    /// citirea si nu ajunge neprinsa pe firul portului, unde ar inchide tot programul (cu statia poate pe emisie).
+    /// </summary>
+    private void Deliver(string text)
+    {
+        try
+        {
+            TextReceived?.Invoke(text);
+        }
+        catch (Exception e)
+        {
+            System.Diagnostics.Debug.WriteLine($"{PortName}: eroare la textul primit: {e}");
         }
     }
 

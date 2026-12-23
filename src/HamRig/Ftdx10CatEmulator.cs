@@ -41,6 +41,9 @@ public sealed class Ftdx10CatEmulator : IDisposable
     private int _afGain = 128, _micGain = 50;
     private bool _vox;
     private readonly object _io = new();   // un pachet primit = raspunsurile lui, in ordine
+    // PTT-ul pornit de program (TX1): cand a pornit si timer-ul care il opreste daca programul nu-l mai opreste
+    private DateTime? _pttSince;
+    private Timer? _pttTimer;
 
     /// <summary>Deschide portul (8N1, fara control de flux).</summary>
     /// <exception cref="RigException">Portul nu exista sau e ocupat.</exception>
@@ -65,13 +68,53 @@ public sealed class Ftdx10CatEmulator : IDisposable
     /// <summary>Cat timp raspundem cu valoarea ceruta pana o confirma statia (ms).</summary>
     internal int HoldMs { get; set; } = 1500;
 
+    /// <summary>
+    /// Cel mult atat tine emisia pornita de program (TX1) fara TX0: daca programul se blocheaza sau pica, PTT-ul se
+    /// opreste singur (ca limita emitatorului RTTY). 0 = fara limita.
+    /// </summary>
+    public int MaxPttSeconds { get; set; } = 180;
+
+    /// <summary>PTT-ul pornit de program a fost oprit de emulator (limita de timp, port pierdut, oprire): motivul.</summary>
+    public event Action<string>? PttReleased;
+
     /// <summary>Fiecare comanda primita, cu raspunsul (pe firul portului).</summary>
     public event Action<CatExchange>? Exchanged;
 
     /// <summary>Portul a dat eroare (perechea virtuala a disparut).</summary>
     public event Action<Exception>? Failed;
 
-    private void OnFailed(Exception e) => Failed?.Invoke(e);
+    private void OnFailed(Exception e)
+    {
+        // perechea virtuala a disparut: programul nu mai poate trimite TX0
+        ReleasePtt("portul emulat a dat eroare");
+        Failed?.Invoke(e);
+    }
+
+    /// <summary>Opreste PTT-ul pornit de program, daca mai e pornit (o singura data).</summary>
+    private void ReleasePtt(string reason)
+    {
+        Timer? timer;
+        lock (_lock)
+        {
+            if (_pttSince == null) return;
+            _pttSince = null;
+            timer = _pttTimer;
+            _pttTimer = null;
+        }
+        timer?.Dispose();
+        try { _rig.SetPtt(false); } catch { /* statia pierduta: nimic de oprit */ }
+        Exchanged?.Invoke(new CatExchange(_now(), "TX0", null, true, "PTT oprit de emulator: " + reason));
+        PttReleased?.Invoke(reason);
+    }
+
+    /// <summary>Verificarea limitei (timer-ul; testele o cheama direct).</summary>
+    internal void CheckPtt()
+    {
+        DateTime? since;
+        lock (_lock) since = _pttSince;
+        if (since is { } t && MaxPttSeconds > 0 && _now() - t >= TimeSpan.FromSeconds(MaxPttSeconds))
+            ReleasePtt($"limita de {MaxPttSeconds} s fara TX0 de la program");
+    }
 
     private void OnText(string text)
     {
@@ -167,8 +210,25 @@ public sealed class Ftdx10CatEmulator : IDisposable
                 case "TX" when arg == "":
                     return Ok(now, cmd, s.Transmitting ? "TX1;" : "TX0;");
                 case "TX" when arg is "0" or "1" or "2":
-                    _rig.SetPtt(arg != "0");
+                {
+                    bool on = arg != "0";
+                    Timer? old;
+                    lock (_lock)
+                    {
+                        old = _pttTimer;
+                        _pttTimer = null;
+                        _pttSince = null;
+                        if (on && !_disposed)
+                        {
+                            _pttSince = now;
+                            if (MaxPttSeconds > 0)
+                                _pttTimer = new Timer(_ => CheckPtt(), null, TimeSpan.FromSeconds(MaxPttSeconds), TimeSpan.FromSeconds(1));
+                        }
+                    }
+                    old?.Dispose();
+                    _rig.SetPtt(on);
                     return Ok(now, cmd, null);
+                }
                 case "ST" when arg == "":
                     return Ok(now, cmd, s.Split ? "ST1;" : "ST0;");
                 case "FT" when arg == "":
@@ -283,15 +343,25 @@ public sealed class Ftdx10CatEmulator : IDisposable
     private void OnRigState(RigState s)
     {
         var text = new StringBuilder();
+        Timer? stale = null;
         lock (_lock)
         {
-            if (_disposed || !_autoInfo || !s.Connected) { _sent = s; return; }
+            // emisia oprita de altcineva (STOP in program, butonul statiei): limita nu mai are ce opri. Primele secunde
+            // dupa TX1 statia poate inca raporta receptie
+            if (_pttSince is { } t && !s.Transmitting && s.Connected && _now() - t > TimeSpan.FromSeconds(3))
+            {
+                _pttSince = null;
+                stale = _pttTimer;
+                _pttTimer = null;
+            }
+            if (_disposed || !_autoInfo || !s.Connected) { _sent = s; stale?.Dispose(); return; }
             if (s.FrequencyHz != _sent.FrequencyHz && s.FrequencyHz > 0) text.Append("FA").Append(Hz(s.FrequencyHz)).Append(';');
             if (s.VfoBHz != _sent.VfoBHz && s.VfoBHz > 0) text.Append("FB").Append(Hz(s.VfoBHz)).Append(';');
             if (s.Mode != _sent.Mode && YaesuCat.ModeCode(s.Mode) is { } c) text.Append("MD0").Append(c).Append(';');
             if (s.Transmitting != _sent.Transmitting) text.Append(s.Transmitting ? "TX1;" : "TX0;");
             _sent = s;
         }
+        stale?.Dispose();
         if (text.Length > 0) _line.Write(text.ToString());
     }
 
@@ -302,6 +372,8 @@ public sealed class Ftdx10CatEmulator : IDisposable
             if (_disposed) return;
             _disposed = true;
         }
+        // emulatorul oprit cu emisia pornita de program: programul nu mai poate trimite TX0
+        ReleasePtt("emulatorul a fost oprit");
         _rig.StateChanged -= OnRigState;
         _line.TextReceived -= OnText;
         _line.Failed -= OnFailed;
