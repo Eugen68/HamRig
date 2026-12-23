@@ -91,6 +91,82 @@ public class CatEmulatorTests
         Assert.Equal("FA014090000;", line.All);
     }
 
+    /// <summary>Emulatorul cu ceasul testului (pentru limita PTT-ului).</summary>
+    private static (Ftdx10CatEmulator, FakeRig, FakeLine, Func<DateTime>, Action<double>) MakeClock()
+    {
+        var now = new DateTime(2026, 12, 23, 12, 0, 0, DateTimeKind.Utc);
+        var rig = new FakeRig();
+        var line = new FakeLine();
+        var emu = new Ftdx10CatEmulator(rig, line, () => now);
+        return (emu, rig, line, () => now, s => now = now.AddSeconds(s));
+    }
+
+    [Fact]
+    public void PttulProgramuluiSeOpresteLaLimita()
+    {
+        var (emu, rig, line, _, advance) = MakeClock();
+        emu.MaxPttSeconds = 60;
+        string? why = null;
+        emu.PttReleased += r => why = r;
+        line.Send("TX1;");
+        rig.S = rig.S with { Transmitting = true };
+        advance(59);
+        emu.CheckPtt();
+        Assert.Equal(new[] { "PTrue" }, rig.Calls);
+        advance(2);
+        emu.CheckPtt();
+        Assert.Equal(new[] { "PTrue", "PFalse" }, rig.Calls);
+        Assert.Contains("60 s", why);
+        emu.CheckPtt();   // o singura data
+        Assert.Equal(2, rig.Calls.Count);
+        emu.Dispose();
+    }
+
+    [Fact]
+    public void Tx0OpresteLimita()
+    {
+        var (emu, rig, line, _, advance) = MakeClock();
+        emu.MaxPttSeconds = 60;
+        line.Send("TX1;TX0;");
+        advance(120);
+        emu.CheckPtt();
+        emu.Dispose();
+        Assert.Equal(new[] { "PTrue", "PFalse" }, rig.Calls);
+    }
+
+    [Fact]
+    public void OprireaEmulatoruluiSauPortulPierdutOpresteEmisia()
+    {
+        var (emu, rig, line, _, _) = MakeClock();
+        line.Send("TX1;");
+        emu.Dispose();
+        Assert.Equal(new[] { "PTrue", "PFalse" }, rig.Calls);
+
+        var (emu2, rig2, line2, _, _) = MakeClock();
+        line2.Send("TX1;");
+        line2.Fail();
+        Assert.Equal(new[] { "PTrue", "PFalse" }, rig2.Calls);
+        emu2.Dispose();
+        Assert.Equal(2, rig2.Calls.Count);   // nu inca o data
+    }
+
+    [Fact]
+    public void EmisiaOpritaDeAltcinevaNuMaiEsteOpritaLaLimita()
+    {
+        var (emu, rig, line, _, advance) = MakeClock();
+        emu.MaxPttSeconds = 60;
+        line.Send("TX1;");
+        rig.Publish(rig.S with { Transmitting = true });
+        advance(1);
+        rig.Publish(rig.S with { Transmitting = false, FrequencyHz = 14_080_001 });   // inca nu: statia poate intarzia
+        advance(10);
+        rig.Publish(rig.S with { Transmitting = false, FrequencyHz = 14_080_002 });   // STOP in program
+        advance(100);
+        emu.CheckPtt();
+        emu.Dispose();
+        Assert.Equal(new[] { "PTrue" }, rig.Calls);
+    }
+
     [Fact]
     public void PttSiSplit()
     {
